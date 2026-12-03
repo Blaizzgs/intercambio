@@ -3,395 +3,343 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intercambio de regalos</title>
-<meta name="description" content="Sorteo secreto para intercambio de regalos">
+<meta name="robots" content="noindex">
+<title>Ruleta de intercambio</title>
 <!--
-  RULETA DE INTERCAMBIO — un solo archivo, sin servidor (funciona en GitHub Pages).
+  RULETA DE INTERCAMBIO (v2: con columna de notas / lista de deseos)
+  Una sola página, sin servidor. Funciona en GitHub Pages.
 
-  ¿Cómo funciona?
-  1) MODO ORGANIZADOR (abrir la página sin nada después de la dirección):
-     - Se capturan los participantes (nombre + WhatsApp + grupo opcional).
-     - "Sortear" hace el sorteo en el navegador: nadie se toca a sí mismo, nadie se repite y
-       las personas del mismo "grupo" (p. ej. una pareja) no se tocan entre sí.
-     - El resultado NUNCA se muestra. Por cada persona se crea un ENLACE PERSONAL cifrado
-       (AES-GCM, la llave va dentro del mismo enlace, después del #). El organizador sólo ve
-       los enlaces, no los nombres que contienen.
-     - El botón "Enviar por WhatsApp" abre WhatsApp con el mensaje ya escrito (wa.me).
-       WhatsApp no permite enviar en automático desde una página: hay que darle "Enviar".
-  2) MODO PARTICIPANTE (abrir el enlace personal):
-     - La página descifra el enlace, muestra la ruleta y al girar se detiene en el nombre que le toca.
-     - Lo que va después del # no se manda a GitHub: nadie más lo ve.
+  Dos modos, según la dirección con la que se abre:
+    1) ORGANIZADOR  (sin "#..." en la dirección): captura nombres, WhatsApp, grupo y notas; sortea y
+       genera una liga privada por persona. La pantalla NUNCA muestra quién le tocó a quién.
+    2) PARTICIPANTE (con "#..." en la dirección): gira la ruleta y ve a quién le regala y qué le gustaría recibir.
 
-  Privacidad: el organizador podría abrir un enlace ajeno si quisiera; mientras no lo haga,
-  no sabe quién le tocó a quién. Los datos se guardan sólo en el navegador del organizador.
+  Cómo viaja el resultado: cada liga lleva, después del "#", un paquete cifrado (AES-GCM) con
+    { v, d: quien abre, o: nombres de la ruleta, i: posición del que le tocó, n: notas del que le tocó }
+  La llave va en la misma liga: el cifrado evita que se lea a simple vista, no es seguridad fuerte.
+  Lo que va después del "#" no se envía al servidor de la página.
+
+  Ajustes rápidos: ver el objeto AJUSTES al inicio del <script>.
 -->
 <style>
-:root{--rojo:#C8323C;--rojo2:#E85A5A;--verde:#1E7A4C;--verde2:#2FA36B;--oro:#F2C14E;--crema:#FFF8EC;--tinta:#1E2421;--suave:#6B756F;--borde:#E7DCC8;--fondo1:#0F3B2A;--fondo2:#14523A}
+:root{--verde:#0F3D2E;--verde2:#165A43;--rojo:#C8323C;--oro:#E9B949;--crema:#FBF6EA;--tinta:#1E2A24;--suave:#6B7A72;--borde:#E4DAC2}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--tinta);background:radial-gradient(circle at 20% 0%,#1d6b4a 0,transparent 45%),linear-gradient(160deg,var(--fondo1),var(--fondo2));min-height:100vh}
-.nieve{position:fixed;inset:0;pointer-events:none;z-index:0}
-.cont{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:28px 16px 60px}
-.titulo{color:#fff;text-align:center;margin:8px 0 22px}
-.titulo h1{margin:0;font-size:clamp(28px,6vw,44px);letter-spacing:.5px}
-.titulo p{margin:6px 0 0;color:#cfe7da}
-.tarjeta{background:var(--crema);border-radius:22px;padding:22px;box-shadow:0 18px 40px rgba(0,0,0,.25);margin-bottom:18px}
-.tarjeta h2{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:10px}
-.tarjeta h2 .n{background:var(--rojo);color:#fff;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-size:15px}
-.ayuda{color:var(--suave);font-size:13.5px;margin:2px 0 12px}
-label{font-weight:600;font-size:14px;display:block;margin:10px 0 5px}
-input,textarea,select{width:100%;font:inherit;padding:11px 12px;border:1.5px solid var(--borde);border-radius:12px;background:#fff;color:var(--tinta);outline:none}
-input:focus,textarea:focus{border-color:var(--verde2);box-shadow:0 0 0 3px rgba(47,163,107,.15)}
-.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
-.btn{text-decoration:none;font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 18px;cursor:pointer;background:var(--verde);color:#fff;display:inline-flex;align-items:center;gap:8px;justify-content:center}
-.btn:hover{filter:brightness(1.08)}
-.btn.rojo{background:var(--rojo)}
-.btn.sec{background:#fff;color:var(--tinta);border:1.5px solid var(--borde)}
-.btn.wa{background:#25D366;color:#073b1f}
-.btn.grande{padding:15px 26px;font-size:18px;border-radius:16px}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.icono{border:0;background:transparent;font-size:18px;cursor:pointer;color:var(--suave);padding:6px}
-table{width:100%;border-collapse:separate;border-spacing:0 6px}
-th{font-size:12.5px;color:var(--suave);text-align:left;font-weight:600;padding:0 4px}
-td{padding:0 3px;vertical-align:middle}
-td.num{width:30px;color:var(--suave);font-weight:700;text-align:center}
-.fila-botones{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-.aviso{background:#FFF1D6;border:1px solid #F2C14E;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:12px}
-.error{background:#FDE3E3;border-color:#E85A5A}
-.envio{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--borde);border-radius:14px;padding:10px 12px;margin-bottom:8px}
-.envio .nom{flex:1;font-weight:700}
-.envio .nom small{display:block;font-weight:400;color:var(--suave)}
-.envio.hecho{border-color:var(--verde2);background:#F1FBF5}
-.chip{font-size:12px;border-radius:999px;padding:3px 9px;background:#eee;color:var(--suave);white-space:nowrap}
-.envio.hecho .chip{background:var(--verde2);color:#fff}
-.progreso{font-weight:700;color:var(--verde)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--verde);color:var(--tinta);font-size:16px;min-height:100dvh;
+  background-image:radial-gradient(circle at 20% 0,rgba(233,185,73,.16),transparent 40%),radial-gradient(circle at 90% 10%,rgba(200,50,60,.2),transparent 35%)}
+button,input,textarea{font:inherit;color:inherit}
+main{max-width:860px;margin:0 auto;padding:22px 14px 60px}
+h1{color:var(--crema);font-size:clamp(26px,6vw,38px);margin:6px 0 4px;letter-spacing:-.5px}
+h1 span{color:var(--oro)}
+.sub{color:#CFE0D6;margin:0 0 18px}
+.caja{background:var(--crema);border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+h2{font-size:19px;margin:0 0 6px}
+.ayuda{color:var(--suave);font-size:14px;margin:0 0 12px}
+.btn{border:0;border-radius:12px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--rojo);color:#fff;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.sec{background:#fff;color:var(--tinta);border:2px solid var(--borde)}
+.btn.wa{background:#1FA855}
+.btn.peq{padding:8px 12px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:default}
+/* tabla de participantes: 4 columnas en computadora, tarjeta en celular */
+.cab,.fila{display:grid;grid-template-columns:1.1fr 1fr .8fr 1.6fr 40px;gap:8px;align-items:start}
+.cab{font-size:12.5px;font-weight:700;color:var(--suave);text-transform:uppercase;letter-spacing:.5px;padding:0 2px 6px}
+.fila{margin-bottom:8px}
+.fila input,.fila textarea{width:100%;border:2px solid var(--borde);border-radius:10px;padding:9px 10px;background:#fff;outline:none;min-width:0}
+.fila textarea{resize:vertical;min-height:42px;height:42px;line-height:1.3}
+.fila input:focus,.fila textarea:focus{border-color:var(--verde2)}
+.fila .x{border:0;background:transparent;font-size:18px;cursor:pointer;height:42px;color:var(--suave);border-radius:10px}
+.fila .x:hover{background:#f0e7d2;color:var(--rojo)}
+@media (max-width:680px){
+  .cab{display:none}
+  .fila{grid-template-columns:1fr 1fr 40px;background:#fff;border:2px solid var(--borde);border-radius:14px;padding:10px}
+  .fila .c-nombre{grid-column:1/3}.fila .x{grid-column:3;grid-row:1}
+  .fila .c-notas{grid-column:1/-1;height:62px}
+  .fila input,.fila textarea{border-width:1.5px}
+}
+.acciones{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.aviso{background:#FFF1C9;border:2px solid var(--oro);border-radius:12px;padding:10px 12px;font-size:14.5px;margin-top:12px}
+.aviso.mal{background:#FBE3E4;border-color:var(--rojo)}
+.res{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--borde)}
+.res:first-of-type{border-top:0}
+.res b{flex:1;min-width:120px}
+.res .ok{color:var(--verde2);font-weight:700;font-size:14px}
 /* participante */
-.revelar{text-align:center}
-.revelar .hola{font-size:22px;font-weight:700;margin:0}
-.ruleta-caja{position:relative;width:min(420px,88vw);aspect-ratio:1;margin:18px auto 10px}
-.ruleta-caja canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 12px 24px rgba(0,0,0,.25))}
-.puntero{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-top:34px solid var(--rojo);filter:drop-shadow(0 3px 3px rgba(0,0,0,.3));z-index:2}
-.centro{position:absolute;inset:0;margin:auto;width:22%;height:22%;border-radius:50%;background:var(--crema);border:6px solid var(--oro);display:grid;place-items:center;font-size:clamp(22px,6vw,34px);z-index:2}
-.resultado{display:none;margin-top:8px}
-.resultado.on{display:block;animation:sube .6s ease}
-.resultado .le{color:var(--suave);margin:0}
-.resultado .quien{font-size:clamp(34px,9vw,56px);font-weight:900;color:var(--rojo);margin:4px 0 6px;line-height:1.05}
-.detalles{display:inline-grid;grid-template-columns:auto auto;gap:4px 12px;text-align:left;background:#fff;border:1.5px solid var(--borde);border-radius:14px;padding:12px 16px;margin-top:10px;font-size:15px}
-.detalles b{color:var(--suave);font-weight:600}
-.secreto{margin-top:14px;color:var(--suave);font-size:14px}
-@keyframes sube{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-#confeti{position:fixed;inset:0;pointer-events:none;z-index:5}
-.oculto{display:none!important}
-footer{color:#cfe7da;text-align:center;font-size:12.5px;margin-top:10px;opacity:.8}
-@media (max-width:620px){.f3{grid-template-columns:1fr}.tabla-movil th:nth-child(4){display:none}}
+.centro{text-align:center}
+.rueda{position:relative;width:min(92vw,440px);margin:10px auto 16px}
+.rueda canvas{width:100%;height:auto;display:block}
+.rueda .flecha{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid var(--oro);filter:drop-shadow(0 3px 3px rgba(0,0,0,.4));z-index:2}
+.toca{font-size:15px;color:var(--suave);margin:0}
+.nombre{font-size:clamp(34px,10vw,56px);font-weight:900;color:var(--rojo);margin:2px 0 10px;line-height:1.05;overflow-wrap:anywhere}
+.deseos{background:#fff;border:2px dashed var(--oro);border-radius:14px;padding:14px;text-align:left;margin:12px auto 0;max-width:520px}
+.deseos h3{margin:0 0 6px;font-size:16px}
+.deseos p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#confeti{position:fixed;inset:0;pointer-events:none;z-index:20}
+.pie{color:#A9C2B5;font-size:13px;text-align:center;margin-top:18px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<canvas class="nieve" id="nieve"></canvas>
-<canvas id="confeti"></canvas>
-<div class="cont">
-  <div class="titulo"><h1>🎁 Intercambio de regalos</h1><p id="subtitulo">Sorteo secreto: nadie sabe a quién le tocó quién</p></div>
+<main>
+  <h1>Ruleta de <span>intercambio</span></h1>
 
   <!-- ===================== MODO ORGANIZADOR ===================== -->
-  <div id="organizador">
-    <div class="tarjeta">
-      <h2><span class="n">1</span> Datos del intercambio</h2>
-      <p class="ayuda">Opcional. Lo verá cada persona junto con el nombre que le toque.</p>
-      <label for="evento">Nombre del intercambio</label>
-      <input id="evento" placeholder="Intercambio navideño 2026">
-      <div class="f3">
-        <div><label for="monto">Monto del regalo</label><input id="monto" placeholder="$500"></div>
-        <div><label for="fecha">Fecha</label><input id="fecha" placeholder="20 de diciembre"></div>
-        <div><label for="lugar">Lugar</label><input id="lugar" placeholder="Oficina"></div>
-      </div>
-      <label for="nota">Nota para todos</label>
-      <input id="nota" placeholder="Trae tu regalo envuelto 🎄">
-    </div>
-
-    <div class="tarjeta">
-      <h2><span class="n">2</span> Participantes</h2>
-      <p class="ayuda">WhatsApp a 10 dígitos. <b>Grupo</b> es opcional: las personas con el mismo grupo (por ejemplo una pareja) no se tocan entre sí.</p>
-      <table class="tabla-movil"><thead><tr><th></th><th>Nombre</th><th>WhatsApp</th><th>Grupo</th><th></th></tr></thead><tbody id="filas"></tbody></table>
-      <div class="fila-botones">
+  <div id="organizador" hidden>
+    <p class="sub">Agrega a todos, sortea y manda a cada quien su liga. Ni tú sabrás quién le tocó a quién.</p>
+    <div class="caja">
+      <h2>1. Participantes</h2>
+      <p class="ayuda"><b>Grupo</b> es opcional: quienes tengan el mismo grupo (por ejemplo una pareja) no se regalan entre sí.
+        <b>Notas</b> es lo que a esa persona le gustaría recibir (talla, gustos, ideas): sólo lo verá quien le regale.</p>
+      <div class="cab"><div>Nombre</div><div>WhatsApp</div><div>Grupo</div><div>Notas: ¿qué le gustaría?</div><div></div></div>
+      <div id="filas"></div>
+      <div class="acciones">
         <button class="btn sec" id="btn-agregar">＋ Agregar persona</button>
-        <button class="btn sec" id="btn-pegar">📋 Pegar lista</button>
+        <button class="btn" id="btn-sortear">🎲 Sortear</button>
+        <button class="btn sec peq" id="btn-vaciar">Vaciar lista</button>
       </div>
-      <div id="caja-pegar" class="oculto">
-        <label for="lista">Pega una persona por renglón: <i>Nombre, WhatsApp, Grupo</i> (teléfono y grupo opcionales)</label>
-        <textarea id="lista" rows="6" placeholder="Ana López, 3312345678&#10;Juan Pérez, 3398765432, pareja1&#10;María Ruiz, 3311122233, pareja1"></textarea>
-        <div class="fila-botones"><button class="btn" id="btn-importar">Agregar a la lista</button></div>
-      </div>
-      <div id="msg-part"></div>
+      <div class="aviso mal" id="error" hidden></div>
     </div>
 
-    <div class="tarjeta">
-      <h2><span class="n">3</span> Sortear y enviar</h2>
-      <p class="ayuda">El resultado <b>no se muestra</b>. A cada persona le mandas su enlace; ella lo abre, gira la ruleta y ve a quién le regala.</p>
-      <div class="fila-botones"><button class="btn rojo grande" id="btn-sortear">🎲 Sortear</button></div>
-      <div id="msg-sorteo"></div>
-      <div id="envios" class="oculto" style="margin-top:16px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Enviar a cada persona</b><span class="progreso" id="progreso"></span></div>
-        <div id="lista-envios"></div>
-        <div class="aviso">💡 Al tocar <b>Enviar por WhatsApp</b> se abre WhatsApp con el mensaje listo; sólo dale <b>Enviar</b> y regresa aquí. El mensaje lleva un enlace, no el nombre. <b>No abras los enlaces de otros</b> para que el sorteo siga siendo secreto también para ti.</div>
-        <div class="fila-botones"><button class="btn sec" id="btn-reiniciar">🗑 Empezar de nuevo</button></div>
-      </div>
+    <div class="caja" id="caja-resultado" hidden>
+      <h2>2. Enviar las ligas</h2>
+      <p class="ayuda">Cada liga es privada. Con WhatsApp capturado se abre el chat con el mensaje listo: sólo presiona enviar.
+        Si después cambias nombres o notas, hay que volver a sortear y reenviar.</p>
+      <div id="resultado"></div>
+      <div class="aviso" id="aviso-notas" hidden></div>
     </div>
+    <p class="pie">Los datos se guardan sólo en este navegador.</p>
   </div>
 
   <!-- ===================== MODO PARTICIPANTE ===================== -->
-  <div id="participante" class="oculto">
-    <div class="tarjeta revelar">
-      <p class="hola" id="hola">¡Hola!</p>
-      <p class="ayuda" id="instr">Gira la ruleta para descubrir a quién le regalas.</p>
-      <div class="ruleta-caja"><div class="puntero"></div><canvas id="ruleta" width="840" height="840"></canvas><div class="centro">🎁</div></div>
-      <button class="btn rojo grande" id="btn-girar">🎡 Girar la ruleta</button>
-      <div class="resultado" id="resultado">
-        <p class="le">Te toca regalarle a:</p>
-        <p class="quien" id="quien"></p>
-        <div class="detalles" id="detalles"></div>
-        <p class="secreto">🤫 Es secreto: no se lo digas a nadie. Toma captura para que no se te olvide.</p>
+  <div id="participante" hidden>
+    <p class="sub" id="saludo"></p>
+    <div class="caja centro">
+      <div id="antes">
+        <div class="rueda"><div class="flecha"></div><canvas id="rueda" width="880" height="880"></canvas></div>
+        <button class="btn" id="btn-girar">🎁 Girar la ruleta</button>
+      </div>
+      <div id="despues" hidden>
+        <p class="toca">Te tocó regalarle a</p>
+        <p class="nombre" id="le-toca"></p>
+        <div class="deseos" id="deseos" hidden><h3>🎁 Le gustaría recibir</h3><p id="deseos-texto"></p></div>
+        <p class="ayuda" id="sin-deseos" style="margin-top:12px" hidden>No dejó notas de regalo. Pregunta al organizador si quieres una pista.</p>
+        <p class="ayuda" style="margin-top:14px">Shhh… no le digas a nadie. Guarda esta liga para volver a verlo.</p>
       </div>
     </div>
   </div>
-  <div id="malo" class="tarjeta oculto" style="text-align:center"><h2 style="justify-content:center">😕 Enlace incompleto</h2><p class="ayuda">Pide a quien organiza que te vuelva a mandar tu enlace completo.</p></div>
-  <footer>Hecho con cariño · el sorteo se guarda cifrado dentro de cada enlace</footer>
-</div>
+
+  <div id="liga-mala" hidden>
+    <div class="caja centro"><h2>Esta liga no funciona</h2>
+      <p class="ayuda">Puede estar incompleta. Ábrela directamente desde el mensaje que te mandaron, o pide al organizador que te la reenvíe.</p></div>
+  </div>
+</main>
+<canvas id="confeti"></canvas>
 
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const CLAVE = "ruleta_intercambio_v1";
+/* ------------------------------------------------------------------ AJUSTES (lo que se puede cambiar sin tocar lo demás) */
+const AJUSTES = {
+  ladaPorDefecto: "52",          // se antepone a los números de 10 dígitos (52 = México)
+  maxNotas: 200,                 // caracteres máximos de las notas (van dentro de la liga)
+  minimoPersonas: 3,
+  segundosGiro: 5,
+  mensaje: "Hola {nombre} 🎁 Ya se hizo el sorteo del intercambio. Abre tu liga, gira la ruleta y verás a quién le regalas y qué le gustaría. Es sólo para ti, no la compartas:\n{liga}",
+  colores: ["#C8323C", "#165A43", "#E9B949", "#0F3D2E", "#D9703C", "#2F7F9E"],
+  claveGuardado: "ruleta_intercambio_v2",
+};
 
-// ------------------------------------------------------------------ cifrado (AES-GCM, la llave va en el enlace)
-const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const deb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
-async function cifrar(obj){
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ------------------------------------------------------------------ cifrado de la liga */
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const deB64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function cifrar(objeto) {
   const llave = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const k = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["encrypt"]);
-  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, k, new TextEncoder().encode(JSON.stringify(obj)));
-  const datos = new Uint8Array(12 + ct.byteLength); datos.set(iv); datos.set(new Uint8Array(ct), 12);
-  return b64u(datos) + "." + b64u(llave);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(JSON.stringify(objeto))));
+  const todo = new Uint8Array(28 + ct.length); todo.set(llave, 0); todo.set(iv, 16); todo.set(ct, 28);
+  return b64u(todo);
 }
-async function descifrar(frag){
-  const [d, l] = frag.split(".");
-  const datos = deb64u(d), k = await crypto.subtle.importKey("raw", deb64u(l), "AES-GCM", false, ["decrypt"]);
-  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:datos.slice(0, 12)}, k, datos.slice(12));
-  return JSON.parse(new TextDecoder().decode(pt));
-}
-
-// ------------------------------------------------------------------ sorteo
-function azar(n){ const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
-function barajar(arr){ const a = arr.slice(); for (let i = a.length - 1; i > 0; i--){ const j = azar(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-/** Regresa receptor[i] = índice al que le regala i. Nadie a sí mismo ni a alguien de su mismo grupo. */
-function sortear(personas){
-  const n = personas.length, idx = [...Array(n).keys()];
-  const prohibido = (a, b) => a === b || (personas[a].grupo && personas[a].grupo.toLowerCase() === (personas[b].grupo || "").toLowerCase());
-  for (let intento = 0; intento < 20000; intento++){
-    const r = barajar(idx);
-    if (r.every((b, a) => !prohibido(a, b))) return r;
-  }
-  return null;
+async function descifrar(texto) {
+  const todo = deB64u(texto);
+  const k = await crypto.subtle.importKey("raw", todo.slice(0, 16), "AES-GCM", false, ["decrypt"]);
+  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: todo.slice(16, 28) }, k, todo.slice(28));
+  return JSON.parse(new TextDecoder().decode(claro));
 }
 
-// ------------------------------------------------------------------ MODO ORGANIZADOR
-let estado = {personas:[], enlaces:[], enviados:[], datos:{}};
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch (e) {} }
-function cargar(){ try { const s = JSON.parse(localStorage.getItem(CLAVE)); if (s && s.personas) estado = Object.assign(estado, s); } catch (e) {} }
-const camposDatos = ["evento", "monto", "fecha", "lugar", "nota"];
-
-function pintarFilas(){
-  const tb = $("filas"); tb.innerHTML = "";
-  if (!estado.personas.length) estado.personas.push({nombre:"", tel:"", grupo:""}, {nombre:"", tel:"", grupo:""}, {nombre:"", tel:"", grupo:""});
-  estado.personas.forEach((p, i) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `<td class="num">${i + 1}</td>
-      <td><input data-i="${i}" data-k="nombre" value="${esc(p.nombre)}" placeholder="Nombre"></td>
-      <td><input data-i="${i}" data-k="tel" value="${esc(p.tel)}" placeholder="10 dígitos" inputmode="tel"></td>
-      <td><input data-i="${i}" data-k="grupo" value="${esc(p.grupo)}" placeholder="—"></td>
-      <td><button class="icono" title="Quitar" data-quitar="${i}">✕</button></td>`;
-    tb.appendChild(tr);
-  });
-  tb.querySelectorAll("input").forEach(el => el.oninput = () => { estado.personas[+el.dataset.i][el.dataset.k] = el.value; marcarCambio(); });
-  tb.querySelectorAll("[data-quitar]").forEach(b => b.onclick = () => { estado.personas.splice(+b.dataset.quitar, 1); marcarCambio(); pintarFilas(); });
+/* ------------------------------------------------------------------ sorteo */
+const barajar = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const mismoGrupo = (a, b) => !!a.grupo && a.grupo.trim().toLowerCase() === (b.grupo || "").trim().toLowerCase();
+/** Regresa asigna[i] = índice de la persona a la que i le regala. Nadie se toca a sí mismo ni a alguien de su grupo.
+ *  Regresa null si es imposible (por ejemplo, un grupo con más de la mitad de la gente). */
+function sortear(personas) {
+  const n = personas.length, permitido = (i, j) => i !== j && !mismoGrupo(personas[i], personas[j]);
+  const asigna = new Array(n).fill(-1), usado = new Array(n).fill(false);
+  // Primero los que tienen menos opciones; cada quien prueba sus opciones en orden al azar (búsqueda con retroceso).
+  const orden = barajar([...Array(n).keys()]).sort((a, b) => personas.filter((_, j) => permitido(a, j)).length - personas.filter((_, j) => permitido(b, j)).length);
+  const paso = k => {
+    if (k === n) return true;
+    const i = orden[k];
+    for (const j of barajar([...Array(n).keys()])) {
+      if (usado[j] || !permitido(i, j)) continue;
+      usado[j] = true; asigna[i] = j;
+      if (paso(k + 1)) return true;
+      usado[j] = false; asigna[i] = -1;
+    }
+    return false;
+  };
+  return paso(0) ? asigna : null;
 }
-function marcarCambio(){
-  // si ya había sorteo y se cambia la lista, el sorteo deja de valer
-  if (estado.enlaces.length){ estado.enlaces = []; estado.enviados = []; $("envios").classList.add("oculto");
-    $("msg-sorteo").innerHTML = `<div class="aviso">Cambiaste la lista: vuelve a <b>Sortear</b>.</div>`; }
-  guardar();
-}
-camposDatos.forEach(k => { $(k).oninput = () => { estado.datos[k] = $(k).value; marcarCambio(); }; });
-$("btn-agregar").onclick = () => { estado.personas.push({nombre:"", tel:"", grupo:""}); marcarCambio(); pintarFilas(); $("filas").querySelector(`input[data-i="${estado.personas.length - 1}"]`).focus(); };
-$("btn-pegar").onclick = () => $("caja-pegar").classList.toggle("oculto");
-$("btn-importar").onclick = () => {
-  const nuevas = $("lista").value.split(/\n+/).map(l => l.split(/[,;\t]/).map(x => x.trim())).filter(c => c[0]).map(c => ({nombre:c[0], tel:c[1] || "", grupo:c[2] || ""}));
-  estado.personas = estado.personas.filter(p => p.nombre.trim()).concat(nuevas);
-  $("lista").value = ""; $("caja-pegar").classList.add("oculto"); marcarCambio(); pintarFilas();
-};
 
-function telWA(t){
+/* ------------------------------------------------------------------ MODO ORGANIZADOR */
+let estado = { personas: [], ligas: null };   // ligas: [{nombre, tel, liga, enviado}]  (nunca se guarda quién le tocó a quién)
+const guardar = () => { try { localStorage.setItem(AJUSTES.claveGuardado, JSON.stringify(estado)); } catch (e) {} };
+function cargar() {
+  try { const e = JSON.parse(localStorage.getItem(AJUSTES.claveGuardado)); if (e && Array.isArray(e.personas)) estado = { personas: e.personas, ligas: Array.isArray(e.ligas) ? e.ligas : null }; } catch (e) {}
+  if (!estado.personas.length) estado.personas = [{}, {}, {}].map(() => ({ nombre: "", tel: "", grupo: "", notas: "" }));
+}
+function telefono(t) {
   let d = String(t || "").replace(/\D/g, "");
-  if (d.length === 10) d = "52" + d;              // México
-  if (d.length === 13 && d.startsWith("521")) d = "52" + d.slice(3);
+  if (d.length === 10) d = AJUSTES.ladaPorDefecto + d;
   return d.length >= 11 ? d : "";
 }
-function mensaje(p, enlace){
-  const ev = estado.datos.evento ? ` del *${estado.datos.evento}*` : "";
-  return `🎁 ¡Hola ${p.nombre}! Ya está el sorteo${ev}.\nAbre tu enlace y gira la ruleta para saber a quién le regalas (es secreto 🤫):\n${enlace}`;
+function pintarFilas() {
+  $("filas").innerHTML = estado.personas.map((p, i) => `<div class="fila" data-i="${i}">
+      <input class="c-nombre" data-c="nombre" placeholder="Nombre" maxlength="30" value="${esc(p.nombre)}" aria-label="Nombre">
+      <input data-c="tel" placeholder="WhatsApp (10 dígitos)" inputmode="tel" maxlength="20" value="${esc(p.tel)}" aria-label="WhatsApp">
+      <input data-c="grupo" placeholder="Grupo (opcional)" maxlength="20" value="${esc(p.grupo)}" aria-label="Grupo">
+      <textarea class="c-notas" data-c="notas" placeholder="Ej. talla M, le gusta el café, libros de…" maxlength="${AJUSTES.maxNotas}" aria-label="Notas de regalo">${esc(p.notas)}</textarea>
+      <button class="x" title="Quitar" aria-label="Quitar">✕</button></div>`).join("");
+}
+function alCambiarLista() {
+  // Si ya había sorteo y se toca la lista, las ligas ya no corresponden a lo capturado.
+  if (estado.ligas) { $("aviso-notas").hidden = false; $("aviso-notas").textContent = "Cambiaste la lista después del sorteo. Las ligas de abajo siguen siendo las del sorteo anterior: para que tomen los cambios (por ejemplo notas nuevas) presiona Sortear otra vez y reenvíalas."; }
+  guardar();
+}
+function pintarResultado() {
+  $("caja-resultado").hidden = !estado.ligas;
+  if (!estado.ligas) return;
+  $("aviso-notas").hidden = true;
+  $("resultado").innerHTML = estado.ligas.map((l, i) => {
+    const msg = AJUSTES.mensaje.replace("{nombre}", l.nombre).replace("{liga}", l.liga);
+    const wa = l.tel ? `<a class="btn wa peq" data-a="wa" target="_blank" rel="noopener" href="https://wa.me/${l.tel}?text=${encodeURIComponent(msg)}">Enviar por WhatsApp</a>` : "";
+    return `<div class="res" data-i="${i}"><b>${esc(l.nombre)}</b>${l.enviado ? '<span class="ok">✓ enviado</span>' : ""}${wa}
+      <button class="btn sec peq" data-a="copiar">Copiar mensaje</button></div>`;
+  }).join("");
+}
+function iniciarOrganizador() {
+  $("organizador").hidden = false; cargar(); pintarFilas(); pintarResultado();
+  $("filas").addEventListener("input", e => {
+    const f = e.target.closest(".fila"); if (!f || !e.target.dataset.c) return;
+    estado.personas[+f.dataset.i][e.target.dataset.c] = e.target.value; alCambiarLista();
+  });
+  $("filas").addEventListener("click", e => {
+    if (!e.target.classList.contains("x")) return;
+    estado.personas.splice(+e.target.closest(".fila").dataset.i, 1); pintarFilas(); alCambiarLista();
+  });
+  $("btn-agregar").onclick = () => { estado.personas.push({ nombre: "", tel: "", grupo: "", notas: "" }); pintarFilas(); guardar(); $("filas").lastElementChild.querySelector("input").focus(); };
+  $("btn-vaciar").onclick = () => {
+    if (!confirm("¿Borrar toda la lista y las ligas de este navegador?")) return;
+    estado = { personas: [], ligas: null }; localStorage.removeItem(AJUSTES.claveGuardado); cargar(); pintarFilas(); pintarResultado();
+  };
+  $("btn-sortear").onclick = async () => {
+    const err = t => { $("error").textContent = t; $("error").hidden = !t; };
+    err("");
+    const personas = estado.personas.map(p => ({ nombre: (p.nombre || "").trim(), tel: telefono(p.tel), grupo: (p.grupo || "").trim(), notas: (p.notas || "").trim().slice(0, AJUSTES.maxNotas) })).filter(p => p.nombre);
+    if (personas.length < AJUSTES.minimoPersonas) return err(`Se necesitan al menos ${AJUSTES.minimoPersonas} personas con nombre.`);
+    const vistos = new Set();
+    for (const p of personas) { const k = p.nombre.toLowerCase(); if (vistos.has(k)) return err(`El nombre "${p.nombre}" está repetido. Agrega un apellido o inicial para distinguirlos.`); vistos.add(k); }
+    const malTel = estado.personas.find(p => (p.nombre || "").trim() && (p.tel || "").trim() && !telefono(p.tel));
+    if (malTel) return err(`El WhatsApp de "${malTel.nombre.trim()}" no parece válido. Escribe los 10 dígitos o déjalo vacío.`);
+    if (estado.ligas && !confirm("Ya hay un sorteo hecho. Si sorteas otra vez, las ligas anteriores dejan de valer y hay que reenviar todas. ¿Continuar?")) return;
+    const asigna = sortear(personas);
+    if (!asigna) return err("No se puede sortear con esos grupos: hay un grupo demasiado grande para que nadie le regale a alguien de su mismo grupo.");
+    if (!crypto.subtle) return err("Este navegador no permite generar las ligas aquí. Abre la página desde su dirección https (GitHub Pages).");
+    const base = location.origin + location.pathname;
+    const ligas = [];
+    for (let i = 0; i < personas.length; i++) {
+      const otros = barajar(personas.filter((_, j) => j !== i).map(p => p.nombre));       // la ruleta de cada quien no lo incluye a él
+      const paquete = { v: 2, d: personas[i].nombre, o: otros, i: otros.indexOf(personas[asigna[i]].nombre), n: personas[asigna[i]].notas };
+      ligas.push({ nombre: personas[i].nombre, tel: personas[i].tel, liga: base + "#" + await cifrar(paquete), enviado: false });
+    }
+    estado.ligas = ligas; guardar(); pintarResultado();
+    $("caja-resultado").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  $("resultado").addEventListener("click", async e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const l = estado.ligas[+b.closest(".res").dataset.i];
+    if (b.dataset.a === "copiar") {
+      const msg = AJUSTES.mensaje.replace("{nombre}", l.nombre).replace("{liga}", l.liga);
+      try { await navigator.clipboard.writeText(msg); b.textContent = "✓ Copiado"; } catch (x) { prompt("Copia el mensaje:", msg); }
+    }
+    l.enviado = true; guardar();
+    setTimeout(pintarResultado, b.dataset.a === "copiar" ? 1200 : 300);
+  });
 }
 
-$("btn-sortear").onclick = async () => {
-  const personas = estado.personas.map(p => ({nombre:p.nombre.trim(), tel:p.tel.trim(), grupo:p.grupo.trim()})).filter(p => p.nombre);
-  const msg = $("msg-sorteo");
-  const repetidos = personas.map(p => p.nombre.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i);
-  if (personas.length < 3){ msg.innerHTML = `<div class="aviso error">Se necesitan al menos 3 personas.</div>`; return; }
-  if (repetidos.length){ msg.innerHTML = `<div class="aviso error">Hay nombres repetidos (${esc(repetidos[0])}). Agrega un apellido o inicial para distinguirlos.</div>`; return; }
-  const sinTel = personas.filter(p => !telWA(p.tel)).length;
-  if (estado.enlaces.length && !confirm("Ya hay un sorteo. Si sorteas de nuevo, los enlaces que ya mandaste dejan de valer. ¿Continuar?")) return;
-  const r = sortear(personas);
-  if (!r){ msg.innerHTML = `<div class="aviso error">No se puede sortear con esos grupos (hay demasiadas personas en el mismo grupo). Revisa la columna Grupo.</div>`; return; }
-  const base = location.href.split("#")[0].split("?")[0];
-  const nombres = personas.map(p => p.nombre);
-  const enlaces = [];
-  for (let i = 0; i < personas.length; i++){
-    const payload = {v:1, p:personas[i].nombre, t:personas[r[i]].nombre, n:nombres.filter(x => x !== personas[i].nombre), d:estado.datos};
-    enlaces.push(base + "#" + await cifrar(payload));
-  }
-  estado.personas = personas; estado.enlaces = enlaces; estado.enviados = personas.map(() => false); guardar();
-  pintarFilas();
-  msg.innerHTML = `<div class="aviso">✅ ¡Sorteo listo! Nadie se toca a sí mismo${personas.some(p => p.grupo) ? " ni a alguien de su grupo" : ""}. ${sinTel ? `<br>${sinTel} persona(s) no tienen WhatsApp válido: usa <b>Copiar enlace</b> y mándaselo por otro medio.` : ""}</div>`;
-  pintarEnvios();
-};
-function pintarEnvios(){
-  if (!estado.enlaces.length) return;
-  $("envios").classList.remove("oculto");
-  const L = $("lista-envios"); L.innerHTML = "";
-  estado.personas.forEach((p, i) => {
-    const wa = telWA(p.tel), d = document.createElement("div");
-    d.className = "envio" + (estado.enviados[i] ? " hecho" : "");
-    d.innerHTML = `<div class="nom">${esc(p.nombre)}<small>${wa ? "+" + wa : "sin WhatsApp"}</small></div>
-      <span class="chip">${estado.enviados[i] ? "Enviado ✓" : "Pendiente"}</span>
-      ${wa ? `<a class="btn wa" target="_blank" rel="noopener" data-env="${i}" href="https://wa.me/${wa}?text=${encodeURIComponent(mensaje(p, estado.enlaces[i]))}">WhatsApp</a>` : ""}
-      <button class="btn sec" data-copiar="${i}" title="Copiar mensaje con enlace">📋</button>`;
-    L.appendChild(d);
-  });
-  L.querySelectorAll("[data-env]").forEach(a => a.onclick = () => { estado.enviados[+a.dataset.env] = true; guardar(); setTimeout(pintarEnvios, 300); });
-  L.querySelectorAll("[data-copiar]").forEach(b => b.onclick = async () => {
-    const i = +b.dataset.copiar;
-    try { await navigator.clipboard.writeText(mensaje(estado.personas[i], estado.enlaces[i])); b.textContent = "✓"; estado.enviados[i] = true; guardar(); setTimeout(pintarEnvios, 900); }
-    catch (e) { prompt("Copia el mensaje:", mensaje(estado.personas[i], estado.enlaces[i])); }
-  });
-  const n = estado.enviados.filter(Boolean).length;
-  $("progreso").textContent = `${n} de ${estado.personas.length} enviados`;
-}
-$("btn-reiniciar").onclick = () => {
-  if (!confirm("¿Borrar participantes y sorteo de este navegador?")) return;
-  estado = {personas:[], enlaces:[], enviados:[], datos:{}}; guardar(); camposDatos.forEach(k => $(k).value = "");
-  $("envios").classList.add("oculto"); $("msg-sorteo").innerHTML = ""; pintarFilas();
-};
-
-// ------------------------------------------------------------------ MODO PARTICIPANTE (ruleta)
-const COLORES = ["#C8323C", "#1E7A4C", "#F2C14E", "#2FA36B", "#E85A5A", "#14523A"];
-let datosP = null, girando = false;
-function dibujarRuleta(nombres, ang){
-  const c = $("ruleta"), x = c.getContext("2d"), W = c.width, R = W / 2 - 10, n = nombres.length, s = 2 * Math.PI / n;
-  x.clearRect(0, 0, W, W); x.save(); x.translate(W / 2, W / 2); x.rotate(ang);
-  for (let i = 0; i < n; i++){
-    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, R, i * s, (i + 1) * s); x.closePath();
-    let col = COLORES[i % COLORES.length];
-    if (i === n - 1 && n % COLORES.length === 1) col = COLORES[2];   // que no queden dos iguales juntos al cerrar el círculo
-    x.fillStyle = col;
-    x.fill(); x.lineWidth = 4; x.strokeStyle = "#FFF8EC"; x.stroke();
-    x.save(); x.rotate(i * s + s / 2); x.textAlign = "right"; x.textBaseline = "middle";
-    const claro = col === "#F2C14E";
-    x.fillStyle = claro ? "#1E2421" : "#FFFFFF";
-    let tam = Math.min(46, 560 / Math.max(n, 4)); x.font = `700 ${tam}px system-ui, sans-serif`;
-    while (x.measureText(nombres[i]).width > R * .68 && tam > 26){ tam -= 2; x.font = `700 ${tam}px system-ui, sans-serif`; }
-    let t = nombres[i]; while (x.measureText(t).width > R * .68 && t.length > 3) t = t.slice(0, -2) + "…";
-    x.fillText(t, R - 26, 0); x.restore();
+/* ------------------------------------------------------------------ MODO PARTICIPANTE */
+function dibujarRueda(nombres, giro) {
+  const c = $("rueda"), x = c.getContext("2d"), R = c.width / 2, n = nombres.length, paso = Math.PI * 2 / n;
+  x.clearRect(0, 0, c.width, c.height); x.save(); x.translate(R, R); x.rotate(giro);
+  for (let k = 0; k < n; k++) {
+    // la rebanada k está centrada en "arriba" cuando giro = -k*paso
+    const a0 = -Math.PI / 2 + k * paso - paso / 2;
+    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, R - 14, a0, a0 + paso); x.closePath();
+    const L = AJUSTES.colores.length, color = (k === n - 1 && n > 1 && k % L === 0) ? 1 : k % L;   // la última rebanada no repite el color de la primera
+    x.fillStyle = AJUSTES.colores[color]; x.fill();
+    x.strokeStyle = "#FBF6EA"; x.lineWidth = 4; x.stroke();
+    x.save(); x.rotate(a0 + paso / 2); x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = "#fff";
+    const tam = Math.max(20, Math.min(46, 620 / n + 8)); x.font = `800 ${tam}px system-ui,Arial,sans-serif`;
+    let t = nombres[k]; while (x.measureText(t).width > R * 0.62 && t.length > 3) t = t.slice(0, -2) + "…";
+    x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 6; x.fillText(t, R - 40, 0); x.restore();
   }
   x.restore();
-  x.beginPath(); x.arc(W / 2, W / 2, R, 0, 2 * Math.PI); x.lineWidth = 14; x.strokeStyle = "#F2C14E"; x.stroke();
+  x.beginPath(); x.arc(R, R, R - 10, 0, Math.PI * 2); x.strokeStyle = "#E9B949"; x.lineWidth = 12; x.stroke();
+  x.beginPath(); x.arc(R, R, 44, 0, Math.PI * 2); x.fillStyle = "#FBF6EA"; x.fill(); x.strokeStyle = "#E9B949"; x.lineWidth = 8; x.stroke();
 }
-let tic = null;
-function sonido(){ try { tic = tic || new (window.AudioContext || window.webkitAudioContext)(); const o = tic.createOscillator(), g = tic.createGain();
-  o.frequency.value = 900; g.gain.setValueAtTime(.05, tic.currentTime); g.gain.exponentialRampToValueAtTime(.0001, tic.currentTime + .05);
-  o.connect(g); g.connect(tic.destination); o.start(); o.stop(tic.currentTime + .05); } catch (e) {} }
-function girar(){
-  if (girando || !datosP) return;
-  girando = true; $("btn-girar").disabled = true;
-  // ruleta: todos menos la persona; el nombre que le toca se elige del sorteo (ya viene en el enlace)
-  const nombres = datosP.ruleta, n = nombres.length, s = 2 * Math.PI / n, k = nombres.indexOf(datosP.t);
-  // el puntero está arriba (-90°). Ángulo final para que el centro del segmento k quede bajo el puntero:
-  const objetivo = -Math.PI / 2 - (k * s + s / 2) + (Math.random() - .5) * s * .6;
-  const vueltas = 6 + Math.floor(Math.random() * 3);
-  const inicio = datosP.ang || 0;
-  const destino = inicio - (((inicio - objetivo) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) - vueltas * 2 * Math.PI;
-  const dur = 5200, t0 = performance.now(); let ultimo = -1;
-  const paso = ahora => {
-    const u = Math.min(1, (ahora - t0) / dur), e = 1 - Math.pow(1 - u, 4);
-    const a = inicio + (destino - inicio) * e; datosP.ang = a; dibujarRuleta(nombres, a);
-    const seg = Math.floor((((-Math.PI / 2 - a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / s);
-    if (seg !== ultimo){ ultimo = seg; sonido(); }
-    if (u < 1) requestAnimationFrame(paso); else terminar();
-  };
-  requestAnimationFrame(paso);
-}
-function terminar(){
-  girando = false;
-  $("quien").textContent = datosP.t;
-  const d = datosP.d || {}, filas = [["Monto", d.monto], ["Fecha", d.fecha], ["Lugar", d.lugar], ["Nota", d.nota]].filter(r => r[1]);
-  $("detalles").innerHTML = filas.map(([a, b]) => `<b>${a}</b><span>${esc(b)}</span>`).join("");
-  $("detalles").style.display = filas.length ? "" : "none";
-  $("resultado").classList.add("on"); $("btn-girar").classList.add("oculto"); $("instr").classList.add("oculto");
-  confeti();
-}
-async function modoParticipante(frag){
-  $("organizador").classList.add("oculto");
-  try {
-    const p = await descifrar(frag);
-    datosP = p;
-    // la ruleta muestra a los demás participantes (no a uno mismo); mínimo 6 casillas para que se vea bonita
-    let ruleta = barajar(p.n);
-    while (ruleta.length < 6) ruleta = ruleta.concat(barajar(p.n));
-    datosP.ruleta = ruleta;
-    $("hola").textContent = `¡Hola, ${p.p}!`;
-    if (p.d && p.d.evento) $("subtitulo").textContent = p.d.evento;
-    $("participante").classList.remove("oculto");
-    dibujarRuleta(ruleta, 0);
-  } catch (e) {
-    $("malo").classList.remove("oculto");
-  }
-}
-$("btn-girar").onclick = girar;
-
-// ------------------------------------------------------------------ adornos: nieve y confeti
-(function nieve(){
-  const c = $("nieve"), x = c.getContext("2d"); let W, H, copos = [];
-  const tam = () => { W = c.width = innerWidth; H = c.height = innerHeight; copos = Array.from({length: Math.min(90, W / 12)}, () => ({x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, v: .3 + Math.random() * .8})); };
-  tam(); addEventListener("resize", tam);
-  (function anim(){ x.clearRect(0, 0, W, H); x.fillStyle = "rgba(255,255,255,.75)";
-    for (const f of copos){ f.y += f.v; f.x += Math.sin(f.y / 40) * .3; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } x.beginPath(); x.arc(f.x, f.y, f.r, 0, 6.3); x.fill(); }
-    requestAnimationFrame(anim); })();
-})();
-function confeti(){
+function confeti() {
   const c = $("confeti"), x = c.getContext("2d"); c.width = innerWidth; c.height = innerHeight;
-  const p = Array.from({length: 180}, () => ({x: innerWidth / 2, y: innerHeight * .35, vx: (Math.random() - .5) * 16, vy: -Math.random() * 14 - 4, r: 4 + Math.random() * 5, c: COLORES[Math.floor(Math.random() * COLORES.length)], g: Math.random() * 6}));
-  let f = 0;
-  (function anim(){ x.clearRect(0, 0, c.width, c.height);
-    for (const q of p){ q.vy += .35; q.x += q.vx; q.y += q.vy; q.vx *= .99; q.g += .2; x.save(); x.translate(q.x, q.y); x.rotate(q.g); x.fillStyle = q.c; x.fillRect(-q.r, -q.r / 2, q.r * 2, q.r); x.restore(); }
-    if (++f < 220) requestAnimationFrame(anim); else x.clearRect(0, 0, c.width, c.height); })();
+  const p = Array.from({ length: 140 }, () => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * .5, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4,
+    t: 6 + Math.random() * 8, a: Math.random() * 6, col: AJUSTES.colores[Math.floor(Math.random() * AJUSTES.colores.length)] }));
+  const t0 = performance.now();
+  (function cuadro(t) {
+    x.clearRect(0, 0, c.width, c.height);
+    for (const q of p) { q.x += q.vx; q.y += q.vy; q.a += .12; x.save(); x.translate(q.x, q.y); x.rotate(q.a); x.fillStyle = q.col; x.fillRect(-q.t / 2, -q.t / 4, q.t, q.t / 2); x.restore(); }
+    if (t - t0 < 4500) requestAnimationFrame(cuadro); else x.clearRect(0, 0, c.width, c.height);
+  })(t0);
+}
+function mostrarResultado(pq, conFiesta) {
+  $("antes").hidden = true; $("despues").hidden = false;
+  $("le-toca").textContent = pq.o[pq.i];
+  const hay = !!(pq.n && pq.n.trim());
+  $("deseos").hidden = !hay; $("sin-deseos").hidden = hay; $("deseos-texto").textContent = pq.n || "";
+  if (conFiesta) confeti();
+}
+async function iniciarParticipante(fragmento) {
+  let pq;
+  try { pq = await descifrar(fragmento); if (!pq || !Array.isArray(pq.o) || !(pq.i >= 0 && pq.i < pq.o.length)) throw 0; }
+  catch (e) { $("liga-mala").hidden = false; return; }
+  window.__paquete = pq;
+  $("participante").hidden = false;
+  $("saludo").textContent = `Hola, ${pq.d}. Gira la ruleta para saber a quién le regalas.`;
+  const n = pq.o.length, paso = Math.PI * 2 / n;
+  dibujarRueda(pq.o, 0);
+  $("btn-girar").onclick = () => {
+    $("btn-girar").disabled = true;
+    // Giro final: varias vueltas completas y terminar con la rebanada del elegido bajo la flecha (un poco descentrada, para que se vea natural).
+    const final = Math.PI * 2 * 6 - pq.i * paso + (Math.random() - .5) * paso * .6, dur = AJUSTES.segundosGiro * 1000, t0 = performance.now();
+    (function cuadro(t) {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+      dibujarRueda(pq.o, final * e);
+      if (k < 1) requestAnimationFrame(cuadro); else { window.__giroFinal = final; setTimeout(() => mostrarResultado(pq, true), 700); }
+    })(t0);
+  };
 }
 
-// ------------------------------------------------------------------ arranque
-const frag = location.hash.slice(1);
-if (frag){ modoParticipante(frag); }
-else {
-  cargar();
-  camposDatos.forEach(k => $(k).value = estado.datos[k] || "");
-  pintarFilas(); pintarEnvios();
-}
+/* ------------------------------------------------------------------ arranque */
+const fragmento = location.hash.slice(1);
+if (fragmento) iniciarParticipante(fragmento); else iniciarOrganizador();
+window.__sortear = sortear;   // para pruebas desde la consola
 </script>
 </body>
 </html>
